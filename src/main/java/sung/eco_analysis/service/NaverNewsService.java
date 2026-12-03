@@ -56,10 +56,19 @@ public class NaverNewsService {
         // 이미 인코딩된 문자열을 URI 객체로 넘겨 RestTemplate의 이중 인코딩 방지
         URI uri = URI.create(url);
 
+        // 키 미설정(null·빈 값) 시 trim()에서 NPE가 나 호출자(스케줄러·API)까지 예외가 번지던 문제 방지:
+        // 외부 호출 없이 빈 결과로 폴백한다.
+        String clientId = apiProperties.getNaver().getClientId();
+        String clientSecret = apiProperties.getNaver().getClientSecret();
+        if (isBlank(clientId) || isBlank(clientSecret)) {
+            log.warn("네이버 API 키가 설정되지 않아 뉴스 조회를 건너뜁니다 (검색어: {})", query);
+            return NewsSearch.empty();
+        }
+
         HttpHeaders headers = new HttpHeaders();
         // 시크릿/환경변수에 섞여 들어올 수 있는 앞뒤 공백·개행 제거 (HTTP 헤더 값에 \r\n 불가)
-        headers.set("X-Naver-Client-Id", apiProperties.getNaver().getClientId().trim());
-        headers.set("X-Naver-Client-Secret", apiProperties.getNaver().getClientSecret().trim());
+        headers.set("X-Naver-Client-Id", clientId.trim());
+        headers.set("X-Naver-Client-Secret", clientSecret.trim());
 
         try {
             HttpEntity<Void> entity = new HttpEntity<>(headers);
@@ -88,6 +97,10 @@ public class NaverNewsService {
         public static NewsSearch empty() {
             return new NewsSearch(Collections.emptyList(), 0);
         }
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     // 파싱된 pubDate 기준 최신순 정렬 (파싱 실패 항목은 뒤로)
