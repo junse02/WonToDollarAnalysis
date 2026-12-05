@@ -1,6 +1,7 @@
 package sung.eco_analysis;
 
 import org.junit.jupiter.api.Test;
+import sung.eco_analysis.dto.AnalysisSummary;
 import sung.eco_analysis.dto.NaverNewsItem;
 import sung.eco_analysis.service.KeywordAnalysisService;
 
@@ -93,6 +94,44 @@ class KeywordAnalysisServiceTest {
 
         assertThat(counts.get("연준 긴축·금리 인상")).isZero();
         assertThat(counts.get("연준 완화·금리 인하")).isZero();
+    }
+
+    // 지수가 정확히 ±10이면 예측은 중립(null)이므로 라벨도 '중립'이어야 한다.
+    // (화면 배지 색도 >10 / <-10 기준이라, 라벨만 '우위'로 나오면 회색 배지에 방향 라벨이 붙는다)
+    @Test
+    void pressureLabel_boundaryTenIsNeutral_consistentWithPrediction() {
+        // 강세: 긴축 3건×3.0 + 지정학 1건×2.0 = 11, 약세: 완화 3건×3.0 = 9 → (11-9)/20 = +10
+        Map<String, Integer> plusTen = Map.of(
+                "연준 긴축·금리 인상", 3, "지정학 리스크", 1, "연준 완화·금리 인하", 3);
+        // 강세: 9, 약세: 완화 9 + 수출 호조 1건×2.0 = 11 → -10
+        Map<String, Integer> minusTen = Map.of(
+                "연준 긴축·금리 인상", 3, "연준 완화·금리 인하", 3, "무역·수출 호조", 1);
+
+        AnalysisSummary up = service.buildAnalysisSummary(plusTen, 0, 0);
+        AnalysisSummary down = service.buildAnalysisSummary(minusTen, 0, 0);
+
+        assertThat(up.getPressureIndex()).isEqualTo(10);
+        assertThat(service.predictedDirection(10)).isNull();
+        assertThat(up.getPressureLabel()).isEqualTo("중립 / 혼조");
+
+        assertThat(down.getPressureIndex()).isEqualTo(-10);
+        assertThat(service.predictedDirection(-10)).isNull();
+        assertThat(down.getPressureLabel()).isEqualTo("중립 / 혼조");
+    }
+
+    // 중립 경계를 넘으면 예측 방향과 같은 쪽 라벨, ±40 이상은 '강한' 라벨
+    @Test
+    void pressureLabel_followsPredictedDirectionBeyondNeutral() {
+        // 강세 긴축 1건(3.0) vs 약세 수출 호조 1건(2.0) → (3-2)/5 = +20
+        AnalysisSummary mildUp = service.buildAnalysisSummary(
+                Map.of("연준 긴축·금리 인상", 1, "무역·수출 호조", 1), 0, 0);
+        AnalysisSummary strongUp = service.buildAnalysisSummary(Map.of("연준 긴축·금리 인상", 1), 0, 0);
+        AnalysisSummary strongDown = service.buildAnalysisSummary(Map.of("연준 완화·금리 인하", 1), 0, 0);
+
+        assertThat(mildUp.getPressureIndex()).isEqualTo(20);
+        assertThat(mildUp.getPressureLabel()).isEqualTo("달러 강세 우위 (원화 약세)");
+        assertThat(strongUp.getPressureLabel()).isEqualTo("강한 달러 강세 압력 (원화 약세 심화)");
+        assertThat(strongDown.getPressureLabel()).isEqualTo("강한 달러 약세 압력 (원화 강세 심화)");
     }
 
     // 분류 결과의 카테고리는 본문에 키워드가 없어도 집계된다(문맥 기반 분류).

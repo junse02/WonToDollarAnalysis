@@ -298,12 +298,15 @@ public class KeywordAnalysisService {
                 accuracyAvailable, summaryText);
     }
 
+    // 중립 구간(±10 포함)은 predictedDirection 및 화면 배지 색(>10 / <-10)과 같은 경계를 쓴다.
+    // 경계가 어긋나면 지수 +10일 때 '중립' 회색 배지에 '강세 우위' 라벨이 붙고 예측도 중립으로 처리된다.
     private String pressureLabel(int index) {
-        if (index >= 40) return "강한 달러 강세 압력 (원화 약세 심화)";
-        if (index >= 10) return "달러 강세 우위 (원화 약세)";
-        if (index > -10) return "중립 / 혼조";
-        if (index > -40) return "달러 약세 우위 (원화 강세)";
-        return "강한 달러 약세 압력 (원화 강세 심화)";
+        Boolean direction = predictedDirection(index);
+        if (direction == null) return "중립 / 혼조";
+        if (direction) {
+            return index >= 40 ? "강한 달러 강세 압력 (원화 약세 심화)" : "달러 강세 우위 (원화 약세)";
+        }
+        return index <= -40 ? "강한 달러 약세 압력 (원화 강세 심화)" : "달러 약세 우위 (원화 강세)";
     }
 
     // 뉴스에서 가장 우세한 '방향성 있는' 카테고리로 변동 방향 예측 후 실제와 비교
