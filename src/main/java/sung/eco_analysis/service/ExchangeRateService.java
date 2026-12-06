@@ -75,7 +75,7 @@ public class ExchangeRateService {
         }
     }
 
-    // 최근 7일 시계열을 한 번에 가져옴
+    // 최근 30일(어제까지) 시계열을 한 번에 가져옴. 이미 저장된 날짜는 건너뛴다.
     public void fetchAndSaveHistoricalRange() {
         LocalDate start = LocalDate.now().minusDays(30);
         LocalDate end = LocalDate.now().minusDays(1);
