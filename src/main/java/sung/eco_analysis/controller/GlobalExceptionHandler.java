@@ -7,9 +7,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 
 /**
  * 화면(View) 컨트롤러에서 처리되지 않은 예외를 친절한 에러 페이지로 렌더링.
- * 스택트레이스를 사용자에게 노출하지 않는다.
+ * 스택트레이스를 사용자에게 노출하지 않는다. (환율 메인 화면 + 국내/미국 종목 화면)
  */
-@ControllerAdvice(assignableTypes = WebController.class)
+@ControllerAdvice(assignableTypes = {WebController.class, StockWebController.class})
 @Slf4j
 public class GlobalExceptionHandler {
 
