@@ -34,6 +34,13 @@ public class ApiController {
     @GetMapping("/rate/current")
     public ResponseEntity<Map<String, Object>> getCurrentRate() {
         Double rate = exchangeRateService.fetchCurrentUsdKrw();
+        if (rate == null) {
+            // 실시간 조회 실패 시 메인 화면과 같이 마지막 저장값으로 폴백 (저장값도 없으면 null 유지)
+            RateHistory latest = exchangeRateService.getLatestStoredRate();
+            if (latest != null) {
+                rate = latest.getRate();
+            }
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("currency", "USD/KRW");
         result.put("rate", rate);
