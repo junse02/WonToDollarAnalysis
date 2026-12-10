@@ -1,6 +1,7 @@
 package sung.eco_analysis.dto;
 
 import lombok.Data;
+import org.springframework.web.util.HtmlUtils;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -20,13 +21,20 @@ public class NaverNewsItem {
     private Set<String> categories;
 
     public String getCleanTitle() {
-        if (title == null) return "";
-        return title.replaceAll("<[^>]+>", "").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+        return clean(title);
     }
 
     public String getCleanDescription() {
-        if (description == null) return "";
-        return description.replaceAll("<[^>]+>", "").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+        return clean(description);
+    }
+
+    // 네이버 응답의 강조 태그(<b>)를 지운 뒤 HTML 엔티티(&quot; &amp; &lt; &gt; &apos; &#39; 등)를 모두 복원한다.
+    // 태그를 먼저 지워야 기사 원문에 있던 "&lt;b&gt;" 같은 글자가 태그로 오인돼 사라지지 않는다.
+    // HtmlUtils는 HTML4 엔티티만 알아 &apos;를 모르므로 같은 문자인 &#39;로 바꿔 함께 복원한다.
+    private static String clean(String raw) {
+        if (raw == null) return "";
+        String noTags = raw.replaceAll("<[^>]+>", "").replace("&apos;", "&#39;");
+        return HtmlUtils.htmlUnescape(noTags);
     }
 
     // "Mon, 16 Jun 2026 10:00:00 +0900" → "2026년 06월 16일 10:00"
