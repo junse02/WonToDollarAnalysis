@@ -109,6 +109,76 @@ class StockServiceTest {
         assertThat(stocks).anyMatch(s -> "IONQ".equals(s.getSymbol()) && "양자컴퓨팅".equals(s.getSector()));
     }
 
+    /** 첫 번째 종목만 확인하는 시나리오용: Yahoo 응답 하나로 국내 종목을 만든다. */
+    private StockQuote firstDomesticQuote(YahooChartResponse resp) {
+        StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class),
+                eq(YahooChartResponse.class)))
+                .thenReturn(ResponseEntity.ok(resp));
+        when(naverNewsService.fetchNews(anyString(), anyInt()))
+                .thenReturn(new NaverNewsService.NewsSearch(List.of(), 0));
+        return stockService.getTopStocks().get(0);
+    }
+
+    @Test
+    void nullCloses_areSkipped_andLabelsUseKstDate() {
+        YahooChartResponse resp = chartResponse(72000.0, 0.0);
+        YahooChartResponse.Result res = resp.getChart().getResult().get(0);
+        // 2024-06-10 00:00 UTC = 06/10 09:00 KST, 이후 하루 간격. 가운데 날은 휴장(null 종가)
+        res.setTimestamp(List.of(1717977600L, 1718064000L, 1718150400L));
+        res.getIndicators().getQuote().get(0).setClose(Arrays.asList(70000.0, null, 71000.0));
+
+        StockQuote q = firstDomesticQuote(resp);
+
+        assertThat(q.getChartLabels()).containsExactly("06/10", "06/12");
+        assertThat(q.getChartData()).containsExactly(70000.0, 71000.0);
+        // 전일 대비는 시계열의 마지막 직전 종가(70000) 기준
+        assertThat(q.getChangeAmount()).isEqualTo(2000.0);
+        assertThat(q.getChangePercent()).isCloseTo(2000.0 / 70000.0 * 100,
+                org.assertj.core.api.Assertions.within(1e-9));
+    }
+
+    @Test
+    void singleClose_fallsBackToMetaPreviousClose() {
+        YahooChartResponse resp = chartResponse(70000.0, 72000.0);
+        YahooChartResponse.Result res = resp.getChart().getResult().get(0);
+        res.setTimestamp(List.of(1718064000L));
+        res.getIndicators().getQuote().get(0).setClose(List.of(70000.0));
+
+        StockQuote q = firstDomesticQuote(resp);
+
+        assertThat(q.getChangeAmount()).isEqualTo(-2000.0);   // 70000 - meta.chartPreviousClose(72000)
+        assertThat(q.isUp()).isFalse();
+    }
+
+    @Test
+    void missingSeries_andNoPreviousClose_keepsPriceWithoutChange() {
+        YahooChartResponse resp = chartResponse(70000.0, 0.0);
+        YahooChartResponse.Result res = resp.getChart().getResult().get(0);
+        res.getMeta().setChartPreviousClose(null);
+        res.setIndicators(null);   // 시계열 없이 현재가만 온 응답
+
+        StockQuote q = firstDomesticQuote(resp);
+
+        assertThat(q.isAvailable()).isTrue();
+        assertThat(q.getPrice()).isEqualTo(70000.0);
+        assertThat(q.getChartData()).isEmpty();
+        assertThat(q.getChangeAmount()).isNull();
+        assertThat(q.getChangePercent()).isNull();
+        assertThat(q.isUp()).isFalse();
+    }
+
+    @Test
+    void zeroPreviousClose_changePercentIsNull_notInfinity() {
+        YahooChartResponse resp = chartResponse(70000.0, 0.0);   // 종가 시계열 [0.0, 70000.0]
+
+        StockQuote q = firstDomesticQuote(resp);
+
+        assertThat(q.getChangeAmount()).isEqualTo(70000.0);
+        assertThat(q.getChangePercent()).isNull();   // 0으로 나누지 않음
+        assertThat(q.isAbruptMove()).isFalse();
+    }
+
     @Test
     void getTopStocks_yahooFailure_marksUnavailable_butKeepsNews() {
         StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
