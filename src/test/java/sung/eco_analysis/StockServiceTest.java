@@ -14,6 +14,7 @@ import sung.eco_analysis.dto.YahooChartResponse;
 import sung.eco_analysis.service.NaverNewsService;
 import sung.eco_analysis.service.StockSentimentService;
 import sung.eco_analysis.service.StockService;
+import sung.eco_analysis.service.YahooChartService;
 
 import java.util.Arrays;
 import java.util.List;
@@ -63,7 +64,7 @@ class StockServiceTest {
 
     @Test
     void getTopStocks_buildsQuotesFromYahooAndNews() {
-        StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
+        StockService stockService = new StockService(new YahooChartService(restTemplate), naverNewsService, sentimentService);
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class),
                 eq(YahooChartResponse.class)))
@@ -88,7 +89,7 @@ class StockServiceTest {
 
     @Test
     void getTopUsStocks_buildsTenUsdQuotes() {
-        StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
+        StockService stockService = new StockService(new YahooChartService(restTemplate), naverNewsService, sentimentService);
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class),
                 eq(YahooChartResponse.class)))
@@ -111,7 +112,7 @@ class StockServiceTest {
 
     /** 첫 번째 종목만 확인하는 시나리오용: Yahoo 응답 하나로 국내 종목을 만든다. */
     private StockQuote firstDomesticQuote(YahooChartResponse resp) {
-        StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
+        StockService stockService = new StockService(new YahooChartService(restTemplate), naverNewsService, sentimentService);
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class),
                 eq(YahooChartResponse.class)))
                 .thenReturn(ResponseEntity.ok(resp));
@@ -181,7 +182,7 @@ class StockServiceTest {
 
     @Test
     void getTopStocks_yahooFailure_marksUnavailable_butKeepsNews() {
-        StockService stockService = new StockService(restTemplate, naverNewsService, sentimentService);
+        StockService stockService = new StockService(new YahooChartService(restTemplate), naverNewsService, sentimentService);
 
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class),
                 eq(YahooChartResponse.class)))

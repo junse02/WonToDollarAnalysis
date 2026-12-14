@@ -2,12 +2,7 @@ package sung.eco_analysis.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 import sung.eco_analysis.dto.NaverNewsItem;
 import sung.eco_analysis.dto.StockQuote;
 import sung.eco_analysis.dto.YahooChartResponse;
@@ -26,12 +21,10 @@ import java.util.List;
 @Slf4j
 public class StockService {
 
-    private final RestTemplate restTemplate;
+    private final YahooChartService yahooChartService;
     private final NaverNewsService naverNewsService;
     private final StockSentimentService stockSentimentService;
 
-    // 3개월(약 60거래일) 일별 시세 → 차트에서 30/90일 전환 가능
-    private static final String YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/%s?range=3mo&interval=1d";
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter LABEL_FMT = DateTimeFormatter.ofPattern("MM/dd").withZone(KST);
     private static final int NEWS_PER_STOCK = 20;
@@ -109,7 +102,7 @@ public class StockService {
     }
 
     private StockQuote buildQuote(StockRef ref) {
-        YahooChartResponse.Result chart = fetchChart(ref.symbol());
+        YahooChartResponse.Result chart = yahooChartService.fetchChart(ref.symbol());
 
         // 뉴스 + 감성 (국내: "종목명 주가"·최신순 / 미국: "종목명 주가"·관련도순으로 종목 집중 기사 우선)
         NaverNewsService.NewsSearch search = ref.relevanceSort()
@@ -163,26 +156,6 @@ public class StockService {
             labels.add(LABEL_FMT.format(Instant.ofEpochSecond(ts.get(i))));
             closes.add(c);
         }
-    }
-
-    @Cacheable(value = "stocks", key = "#symbol", unless = "#result == null")
-    public YahooChartResponse.Result fetchChart(String symbol) {
-        String url = String.format(YAHOO_CHART, symbol);
-        try {
-            // Yahoo는 User-Agent 없는 요청을 차단할 수 있어 명시
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "Mozilla/5.0 (compatible; EcoAnalysis/1.0)");
-            YahooChartResponse resp = restTemplate.exchange(
-                    url, HttpMethod.GET, new HttpEntity<>(headers), YahooChartResponse.class).getBody();
-            if (resp != null && resp.getChart() != null
-                    && resp.getChart().getResult() != null
-                    && !resp.getChart().getResult().isEmpty()) {
-                return resp.getChart().getResult().get(0);
-            }
-        } catch (Exception e) {
-            log.warn("Yahoo 시세 조회 실패 {}: {}", symbol, e.getMessage());
-        }
-        return null;
     }
 
     // newsQuery: 네이버 뉴스 검색어. 국내·미국 모두 "종목명 주가"로 한정해 종목과 무관한
