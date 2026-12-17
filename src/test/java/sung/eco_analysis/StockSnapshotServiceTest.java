@@ -18,6 +18,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -93,6 +94,45 @@ class StockSnapshotServiceTest {
 
         assertThat(d0.isEvaluated()).isFalse();
         assertThat(d0.getMatched()).isNull();
+    }
+
+    // 기준 종가가 0원(비정상 시세)이면 등락률을 정의할 수 없어 평가하지 않는다
+    @Test
+    void evaluate_zeroBasePrice_staysPending() {
+        StockSnapshot d0 = snap("005930.KS", LocalDate.of(2026, 6, 10), true, 0);
+        StockSnapshot d1 = snap("005930.KS", LocalDate.of(2026, 6, 11), true, 71000);
+        when(snapshotRepository.findByEvaluatedFalse()).thenReturn(List.of(d0));
+        when(snapshotRepository.findAll()).thenReturn(List.of(d0, d1));
+
+        service.evaluatePending();
+
+        assertThat(d0.isEvaluated()).isFalse();
+        assertThat(d0.getActualUp()).isNull();
+        verify(snapshotRepository, never()).save(any());
+    }
+
+    // 이후 거래일 종가가 0원이면 -100% 하락으로 채점하지 않고 다음 정상 종가로 평가한다
+    @Test
+    void evaluate_skipsZeroLaterPrice_usesNextValidPrice() {
+        StockSnapshot d0 = snap("005930.KS", LocalDate.of(2026, 6, 10), true, 70000);
+        StockSnapshot d1 = snap("005930.KS", LocalDate.of(2026, 6, 11), true, 0);       // 비정상 시세
+        StockSnapshot d2 = snap("005930.KS", LocalDate.of(2026, 6, 12), true, 71000);   // +1.4%
+        when(snapshotRepository.findByEvaluatedFalse()).thenReturn(List.of(d0));
+        when(snapshotRepository.findAll()).thenReturn(List.of(d0, d1, d2));
+
+        service.evaluatePending();
+
+        assertThat(d0.isEvaluated()).isTrue();
+        assertThat(d0.getActualUp()).isTrue();
+        assertThat(d0.getMatched()).isTrue();
+    }
+
+    // 캡처: 0원 시세는 채점 기준점이 될 수 없어 저장하지 않는다
+    @Test
+    void capture_skipsZeroPrice() {
+        service.captureToday(List.of(quote("005930.KS", 0, 3)));
+
+        verify(snapshotRepository, never()).save(any());
     }
 
     // 캡처: 신규 종목은 감성 점수에 따른 예측 방향과 함께 저장된다

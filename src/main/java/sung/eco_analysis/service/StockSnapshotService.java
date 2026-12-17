@@ -49,6 +49,7 @@ public class StockSnapshotService {
         int saved = 0;
         for (StockQuote q : stocks) {
             if (!q.isAvailable()) continue;  // 시세 없으면 채점 기준점이 없어 건너뜀
+            if (!isValidPrice(q.getPrice())) continue;  // 0원 등 비정상 시세(거래정지 등)는 기준점으로 쓰지 않음
             Boolean predictedUp = predictedDirection(q.getSentimentScore());
             StockSnapshot snap = snapshotRepository.findBySymbolAndSnapshotDate(q.getSymbol(), today)
                     .orElseGet(() -> new StockSnapshot(q.getSymbol(), q.getName(), today,
@@ -79,11 +80,13 @@ public class StockSnapshotService {
         for (StockSnapshot snap : pending) {
             TreeMap<LocalDate, Double> series = priceBySymbol.get(snap.getSymbol());
             if (series == null) continue;
+            if (!isValidPrice(snap.getPrice())) continue;  // 기준 종가가 0이면 등락률을 정의할 수 없음
 
             // 스냅샷 날짜 이후 '의미 있는 변동(±임계치 이상)'이 처음 나타난 종가를 찾는다.
             Double movedPrice = null;
             for (Map.Entry<LocalDate, Double> e : series.entrySet()) {
                 if (!e.getKey().isAfter(snap.getSnapshotDate())) continue;
+                if (!isValidPrice(e.getValue())) continue;  // 0원 시세를 -100% 하락으로 채점하지 않음
                 double changePercent = (e.getValue() - snap.getPrice()) / snap.getPrice() * 100;
                 if (Math.abs(changePercent) >= FLAT_THRESHOLD_PERCENT) {
                     movedPrice = e.getValue();
@@ -103,6 +106,11 @@ public class StockSnapshotService {
             evaluatedNow++;
         }
         if (evaluatedNow > 0) log.info("종목 스냅샷 사후 평가 완료: {}건", evaluatedNow);
+    }
+
+    /** 채점에 쓸 수 있는 종가인지: null·0 이하·NaN·무한대는 비정상 시세로 본다. */
+    static boolean isValidPrice(Double price) {
+        return price != null && price > 0 && !price.isInfinite();
     }
 
     /** [matched, evaluated] 반환 (중립 제외, 방향 예측이 있었던 건만). */
