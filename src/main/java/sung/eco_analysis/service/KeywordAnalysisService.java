@@ -98,7 +98,8 @@ public class KeywordAnalysisService {
             // 분류 완료(빈 집합 포함) → 키워드 매칭의 부정문 오탐 없이 LLM 판단 사용
             return classified;
         }
-        String text = (item.getCleanTitle() + " " + item.getCleanDescription()).toLowerCase();
+        String text = stripFalsePositives(
+                (item.getCleanTitle() + " " + item.getCleanDescription()).toLowerCase());
         Set<String> matched = new LinkedHashSet<>();
         for (Map.Entry<String, List<String>> entry : KEYWORD_CATEGORIES.entrySet()) {
             for (String keyword : entry.getValue()) {
@@ -109,6 +110,17 @@ public class KeywordAnalysisService {
             }
         }
         return matched;
+    }
+
+    // 키워드를 부분문자열로 품고 있지만 뜻이 다른 단어. 매칭 전에 지워 오탐을 막는다.
+    // 예: "시장 분위기"의 "분위기"가 지정학 리스크 키워드 "위기"에 걸려 달러 강세 요인으로 집계되던 문제.
+    private static final List<String> FALSE_POSITIVE_WORDS = List.of("분위기");
+
+    private static String stripFalsePositives(String text) {
+        for (String word : FALSE_POSITIVE_WORDS) {
+            text = text.replace(word, " ");
+        }
+        return text;
     }
 
     // 시세 '결과'를 나타내는 카테고리 (환율 변동의 원인이 아니므로 원인 차트에서 제외)

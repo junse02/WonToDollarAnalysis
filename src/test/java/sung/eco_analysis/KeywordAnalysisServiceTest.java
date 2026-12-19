@@ -146,4 +146,25 @@ class KeywordAnalysisServiceTest {
 
         assertThat(counts.get("인플레이션·물가")).isEqualTo(1);
     }
+
+    // "분위기"는 "위기"를 품고 있지만 지정학 리스크가 아니다 → 달러 강세 요인으로 집계되면 안 된다
+    @Test
+    void keywordFallback_moodWord_isNotGeopoliticalCrisis() {
+        NaverNewsItem item = newsOn(LocalDate.of(2026, 6, 18), "관망 분위기 속 환율 보합");
+
+        Map<String, Integer> counts = service.analyzeKeywords(List.of(item));
+
+        assertThat(counts.get("지정학 리스크")).isZero();
+        assertThat(service.computePressureIndex(counts)).isZero();
+    }
+
+    // 같은 기사에 진짜 "위기"가 따로 있으면 여전히 지정학 리스크로 잡는다
+    @Test
+    void keywordFallback_realCrisisBesideMoodWord_stillMatches() {
+        NaverNewsItem item = newsOn(LocalDate.of(2026, 6, 18), "위기 고조에 시장 분위기 냉각");
+
+        Map<String, Integer> counts = service.analyzeKeywords(List.of(item));
+
+        assertThat(counts.get("지정학 리스크")).isEqualTo(1);
+    }
 }
