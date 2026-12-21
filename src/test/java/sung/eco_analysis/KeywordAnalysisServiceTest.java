@@ -1,6 +1,8 @@
 package sung.eco_analysis;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import sung.eco_analysis.dto.AnalysisSummary;
 import sung.eco_analysis.dto.NaverNewsItem;
 import sung.eco_analysis.service.KeywordAnalysisService;
@@ -166,5 +168,28 @@ class KeywordAnalysisServiceTest {
         Map<String, Integer> counts = service.analyzeKeywords(List.of(item));
 
         assertThat(counts.get("지정학 리스크")).isEqualTo(1);
+    }
+
+    // 기사에서 가장 흔한 띄어쓴 표기("금리 인상")도 붙여 쓴 "금리인상"·"기준금리 인상"과 똑같이 잡아야 한다
+    @ParameterizedTest
+    @ValueSource(strings = {"美 연준, 금리 인상 시사", "한은 금리인상 전망", "기준금리 인상 단행", "기준금리인상 단행"})
+    void keywordFallback_rateHikeSpellings_countAsHawkish(String title) {
+        Map<String, Integer> counts = service.analyzeKeywords(
+                List.of(newsOn(LocalDate.of(2026, 6, 18), title)));
+
+        assertThat(counts.get("연준 긴축·금리 인상")).isEqualTo(1);  // 표기가 겹쳐도 기사당 1회
+        assertThat(counts.get("연준 완화·금리 인하")).isZero();
+        assertThat(service.computePressureIndex(counts)).isPositive();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"美 연준, 금리 인하 시사", "한은 금리인하 전망", "기준금리 인하 단행", "기준금리인하 단행"})
+    void keywordFallback_rateCutSpellings_countAsDovish(String title) {
+        Map<String, Integer> counts = service.analyzeKeywords(
+                List.of(newsOn(LocalDate.of(2026, 6, 18), title)));
+
+        assertThat(counts.get("연준 완화·금리 인하")).isEqualTo(1);
+        assertThat(counts.get("연준 긴축·금리 인상")).isZero();
+        assertThat(service.computePressureIndex(counts)).isNegative();
     }
 }

@@ -19,10 +19,10 @@ public class KeywordAnalysisService {
 
     static {
         KEYWORD_CATEGORIES.put("연준 긴축·금리 인상", Arrays.asList(
-                "금리인상", "기준금리 인상", "연준 긴축", "Fed 긴축", "FOMC 긴축", "금리 동결", "hawkish", "긴축"
+                "금리인상", "금리 인상", "연준 긴축", "Fed 긴축", "FOMC 긴축", "금리 동결", "hawkish", "긴축"
         ));
         KEYWORD_CATEGORIES.put("연준 완화·금리 인하", Arrays.asList(
-                "금리인하", "기준금리 인하", "연준 완화", "Fed 완화", "FOMC 완화", "dovish", "양적완화", "피벗"
+                "금리인하", "금리 인하", "연준 완화", "Fed 완화", "FOMC 완화", "dovish", "양적완화", "피벗"
         ));
         KEYWORD_CATEGORIES.put("인플레이션·물가", Arrays.asList(
                 "인플레이션", "물가상승", "물가 급등", "CPI", "PCE", "인플레", "소비자물가"
