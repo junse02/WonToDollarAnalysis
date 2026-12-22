@@ -1,6 +1,7 @@
 package sung.eco_analysis;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 import sung.eco_analysis.controller.WebController;
@@ -75,6 +76,23 @@ class WebControllerTest {
         assertThat(model.getAttribute("newsCount")).isEqualTo(0);
         List<String> warnings = (List<String>) model.getAttribute("warnings");
         assertThat(warnings).anyMatch(w -> w.contains("네이버 뉴스"));
+    }
+
+    // 뉴스 적재가 DB 오류(스케줄러와 동시 저장 시 link 중복 등)로 실패해도 저장된 기사로 페이지를 그린다
+    @Test
+    void ingestFailure_rendersFromArchive() {
+        when(newsArchiveService.ingest()).thenThrow(new DataIntegrityViolationException("duplicate link"));
+        when(exchangeRateService.fetchCurrentUsdKrw()).thenReturn(1490.0);
+        when(exchangeRateService.getRecentHistory(30)).thenReturn(List.of());
+        when(newsArchiveService.getLatestNews(100)).thenReturn(List.of(news("환율 분석")));
+        when(snapshotService.getAccuracyStats()).thenReturn(new int[]{0, 0});
+
+        Model model = new ExtendedModelMap();
+        String view = controller.index(model);
+
+        assertThat(view).isEqualTo("index");
+        assertThat(model.getAttribute("newsCount")).isEqualTo(1);
+        assertThat((List<String>) model.getAttribute("warnings")).isEmpty();
     }
 
     // 정상 응답이면 경고가 없고 rateStale=false

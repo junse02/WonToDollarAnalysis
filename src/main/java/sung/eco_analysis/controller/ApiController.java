@@ -1,6 +1,7 @@
 package sung.eco_analysis.controller;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
+@Slf4j
 public class ApiController {
 
     private final ExchangeRateService exchangeRateService;
@@ -61,7 +63,12 @@ public class ApiController {
 
     @GetMapping("/analysis")
     public ResponseEntity<Map<String, Object>> getAnalysis() {
-        newsArchiveService.ingest();  // 최신 기사 적재(캐시 기반, 멱등) 후 아카이브에서 분석
+        // 최신 기사 적재(캐시 기반, 멱등) 후 아카이브에서 분석. 적재가 실패해도 저장된 기사로 응답한다.
+        try {
+            newsArchiveService.ingest();
+        } catch (Exception e) {
+            log.warn("뉴스 적재 실패, 저장된 기사로 분석: {}", e.getMessage());
+        }
 
         List<NaverNewsItem> news = newsArchiveService.getLatestNews(100);
         Map<String, Integer> keywords = keywordAnalysisService.analyzeKeywords(news);

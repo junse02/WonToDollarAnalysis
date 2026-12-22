@@ -1,7 +1,9 @@
 package sung.eco_analysis;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import sung.eco_analysis.controller.ApiController;
+import sung.eco_analysis.dto.NaverNewsItem;
 import sung.eco_analysis.entity.RateHistory;
 import sung.eco_analysis.service.ExchangeRateService;
 import sung.eco_analysis.service.KeywordAnalysisService;
@@ -9,6 +11,7 @@ import sung.eco_analysis.service.NewsArchiveService;
 import sung.eco_analysis.service.SnapshotService;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,12 +23,14 @@ import static org.mockito.Mockito.when;
 class ApiControllerTest {
 
     private final ExchangeRateService exchangeRateService = mock(ExchangeRateService.class);
+    private final NewsArchiveService newsArchiveService = mock(NewsArchiveService.class);
+    private final SnapshotService snapshotService = mock(SnapshotService.class);
 
     private final ApiController controller = new ApiController(
             exchangeRateService,
-            mock(NewsArchiveService.class),
+            newsArchiveService,
             new KeywordAnalysisService(),
-            mock(SnapshotService.class));
+            snapshotService);
 
     // 실시간 조회 성공 시 그 값을 그대로 반환하고 저장값은 조회하지 않는다
     @Test
@@ -60,5 +65,19 @@ class ApiControllerTest {
 
         assertThat(body).containsOnlyKeys("currency", "rate");
         assertThat(body.get("rate")).isNull();
+    }
+
+    // 뉴스 적재가 DB 오류로 실패해도 500 대신 이미 저장된 기사로 분석 결과를 반환한다
+    @Test
+    void analysis_ingestFailure_usesArchivedNews() {
+        NaverNewsItem item = new NaverNewsItem();
+        item.setTitle("미 연준 금리 인상 시사");
+        when(newsArchiveService.ingest()).thenThrow(new DataIntegrityViolationException("duplicate link"));
+        when(newsArchiveService.getLatestNews(100)).thenReturn(List.of(item));
+        when(snapshotService.getAccuracyStats()).thenReturn(new int[]{0, 0});
+
+        Map<String, Object> body = controller.getAnalysis().getBody();
+
+        assertThat(body).containsEntry("newsCount", 1).containsEntry("pressureIndex", 100);
     }
 }

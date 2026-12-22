@@ -1,6 +1,7 @@
 package sung.eco_analysis.controller;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 
 @Controller
 @RequiredArgsConstructor
+@Slf4j
 public class WebController {
 
     private final ExchangeRateService exchangeRateService;
@@ -58,7 +60,12 @@ public class WebController {
         }
 
         // 뉴스: 최신 기사 적재(멱등) 후 아카이브에서 최신 100건 조회 (키워드/표시용)
-        newsArchiveService.ingest();
+        // 적재 실패(스케줄러·다른 요청과 동시 저장 시 link 중복 등)는 저장된 기사로 화면을 그리면 되므로 흡수한다.
+        try {
+            newsArchiveService.ingest();
+        } catch (Exception e) {
+            log.warn("뉴스 적재 실패, 저장된 기사로 표시: {}", e.getMessage());
+        }
         List<NaverNewsItem> allNews = newsArchiveService.getLatestNews(100);
         if (allNews.isEmpty()) {
             warnings.add("네이버 뉴스를 일시적으로 불러오지 못했습니다. 잠시 후 새로고침해 주세요.");
