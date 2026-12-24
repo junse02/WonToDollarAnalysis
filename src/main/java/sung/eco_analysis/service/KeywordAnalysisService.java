@@ -145,13 +145,16 @@ public class KeywordAnalysisService {
     }
 
     public String generateSummary(Map<String, Integer> keywords, Double currentRate, List<?> history) {
-        int rateUp = RATE_UP_FACTORS.stream().mapToInt(k -> keywords.getOrDefault(k, 0)).sum();
-        int rateDown = RATE_DOWN_FACTORS.stream().mapToInt(k -> keywords.getOrDefault(k, 0)).sum();
+        boolean hasCause = causalKeywordsOnly(keywords).values().stream().anyMatch(v -> v > 0);
+        if (!hasCause) return "최근 뉴스에서 환율 변동 원인으로 볼 만한 키워드를 찾지 못했습니다.";
 
+        // 단순 건수 합이 아니라 화면에 함께 표시되는 압력 지수(가중치·중립 구간 포함)로 방향을 정한다.
+        // 기준이 다르면 지수는 '약세 우위'인데 요약은 '강세 우세'라고 말하는 모순이 생긴다.
+        Boolean direction = predictedDirection(computePressureIndex(keywords));
         String trend;
-        if (rateUp > rateDown) trend = "달러 강세(원화 약세) 요인이 우세합니다.";
-        else if (rateDown > rateUp) trend = "달러 약세(원화 강세) 요인이 우세합니다.";
-        else trend = "방향성이 혼재되어 있습니다.";
+        if (direction == null) trend = "방향성이 혼재되어 있습니다.";
+        else if (direction) trend = "달러 강세(원화 약세) 요인이 우세합니다.";
+        else trend = "달러 약세(원화 강세) 요인이 우세합니다.";
 
         return String.format("최근 뉴스 분석 결과, '%s' 관련 기사가 가장 많습니다. %s",
                 getTopKeyword(keywords), trend);

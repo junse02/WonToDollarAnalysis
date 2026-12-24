@@ -192,4 +192,53 @@ class KeywordAnalysisServiceTest {
         assertThat(counts.get("연준 긴축·금리 인상")).isZero();
         assertThat(service.computePressureIndex(counts)).isNegative();
     }
+
+    // 건수는 강세 요인(침체 4건)이 많아도 가중 지수는 약세(금리 인하 3건×3.0)면, 요약도 지수와 같은 방향이어야 한다
+    @Test
+    void summary_followsWeightedPressureIndex_notRawCounts() {
+        Map<String, Integer> keywords = service.analyzeKeywords(List.of(
+                classified("경기침체 우려"), classified("경기침체 우려"),
+                classified("경기침체 우려"), classified("경기침체 우려"),
+                classified("연준 완화·금리 인하"), classified("연준 완화·금리 인하"),
+                classified("연준 완화·금리 인하")));
+
+        assertThat(service.computePressureIndex(keywords)).isEqualTo(-20);
+        assertThat(service.generateSummary(keywords, null, null))
+                .contains("'경기침체 우려' 관련 기사가 가장 많습니다")
+                .contains("달러 약세(원화 강세) 요인이 우세합니다");
+    }
+
+    // 지수 배지가 '중립 / 혼조'인 ±10 구간에서는 요약도 한쪽 우세로 단정하지 않는다
+    @Test
+    void summary_neutralBand_isMixed() {
+        Map<String, Integer> keywords = Map.of("연준 긴축·금리 인상", 11, "연준 완화·금리 인하", 9);
+
+        assertThat(service.computePressureIndex(keywords)).isEqualTo(10);
+        assertThat(service.generateSummary(keywords, null, null)).contains("방향성이 혼재되어 있습니다");
+    }
+
+    @Test
+    void summary_strongerThanNeutralBand_isDollarStrength() {
+        Map<String, Integer> keywords = Map.of("연준 긴축·금리 인상", 5, "연준 완화·금리 인하", 4);
+
+        assertThat(service.computePressureIndex(keywords)).isEqualTo(11);
+        assertThat(service.generateSummary(keywords, null, null)).contains("달러 강세(원화 약세) 요인이 우세합니다");
+    }
+
+    // 원인 키워드가 하나도 없으면 자리표시자("분석 중")를 최다 카테고리처럼 말하지 않는다
+    @Test
+    void summary_withoutCausalKeywords_saysNoneFound() {
+        Map<String, Integer> onlyResult = service.analyzeKeywords(List.of(classified("달러 강세")));
+
+        for (Map<String, Integer> keywords : List.of(service.analyzeKeywords(List.of()), onlyResult)) {
+            assertThat(service.generateSummary(keywords, null, null))
+                    .isEqualTo("최근 뉴스에서 환율 변동 원인으로 볼 만한 키워드를 찾지 못했습니다.");
+        }
+    }
+
+    private NaverNewsItem classified(String category) {
+        NaverNewsItem item = newsOn(LocalDate.of(2026, 6, 18), "제목");
+        item.setCategories(Set.of(category));
+        return item;
+    }
 }
