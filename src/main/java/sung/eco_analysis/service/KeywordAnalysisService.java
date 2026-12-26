@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -116,11 +117,18 @@ public class KeywordAnalysisService {
     // 예: "시장 분위기"의 "분위기"가 지정학 리스크 키워드 "위기"에 걸려 달러 강세 요인으로 집계되던 문제.
     private static final List<String> FALSE_POSITIVE_WORDS = List.of("분위기");
 
+    // "외국인 투자자(들이)"·"외국인 투자자금"은 주체를 가리킬 뿐인데 키워드 "외국인 투자"에 걸려,
+    // 순매도·이탈 기사까지 '외국인 자금 유입'(달러 약세 요인)으로 집계되던 문제.
+    // 지우지 않고 "외국인"·"외국인 자금"으로 줄여 "외국인 투자자들이 순매수"는 "외국인 순매수"로 계속 잡는다.
+    private static final Pattern FOREIGN_INVESTOR_FUNDS = Pattern.compile("외국인 투자자금");
+    private static final Pattern FOREIGN_INVESTOR = Pattern.compile("외국인 투자자(?:들)?(?:이|가|은|는|의)?");
+
     private static String stripFalsePositives(String text) {
         for (String word : FALSE_POSITIVE_WORDS) {
             text = text.replace(word, " ");
         }
-        return text;
+        text = FOREIGN_INVESTOR_FUNDS.matcher(text).replaceAll("외국인 자금");
+        return FOREIGN_INVESTOR.matcher(text).replaceAll("외국인");
     }
 
     // 시세 '결과'를 나타내는 카테고리 (환율 변동의 원인이 아니므로 원인 차트에서 제외)

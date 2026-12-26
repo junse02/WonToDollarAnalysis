@@ -170,6 +170,30 @@ class KeywordAnalysisServiceTest {
         assertThat(counts.get("지정학 리스크")).isEqualTo(1);
     }
 
+    // "외국인 투자자"는 주체일 뿐이라, 파는 기사까지 키워드 "외국인 투자"에 걸려 자금 '유입'으로 잡히면 안 된다
+    @ParameterizedTest
+    @ValueSource(strings = {"외국인 투자자 순매도에 환율 급등", "외국인 투자자들이 코스피서 2조원 매도",
+            "외국인 투자자금 이탈 가속"})
+    void keywordFallback_foreignInvestorSelling_isNotInflow(String title) {
+        Map<String, Integer> counts = service.analyzeKeywords(
+                List.of(newsOn(LocalDate.of(2026, 6, 18), title)));
+
+        assertThat(counts.get("외국인 자금 유입")).isZero();
+        assertThat(service.computePressureIndex(counts)).isZero();
+    }
+
+    // 실제로 사들이거나 자금이 들어온 기사는 "투자자"·조사가 끼어 있어도 계속 유입으로 잡는다
+    @ParameterizedTest
+    @ValueSource(strings = {"외국인 투자자 순매수 전환", "외국인 투자자들이 순매수 지속", "외국인 투자자의 매수 확대",
+            "외국인 투자자금 유입", "외국인 투자 확대", "외국인 순매수"})
+    void keywordFallback_foreignInvestorBuying_isInflow(String title) {
+        Map<String, Integer> counts = service.analyzeKeywords(
+                List.of(newsOn(LocalDate.of(2026, 6, 18), title)));
+
+        assertThat(counts.get("외국인 자금 유입")).isEqualTo(1);
+        assertThat(service.computePressureIndex(counts)).isNegative();
+    }
+
     // 기사에서 가장 흔한 띄어쓴 표기("금리 인상")도 붙여 쓴 "금리인상"·"기준금리 인상"과 똑같이 잡아야 한다
     @ParameterizedTest
     @ValueSource(strings = {"美 연준, 금리 인상 시사", "한은 금리인상 전망", "기준금리 인상 단행", "기준금리인상 단행"})
