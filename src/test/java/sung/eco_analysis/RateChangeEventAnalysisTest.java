@@ -107,6 +107,25 @@ class RateChangeEventAnalysisTest {
         assertThat(event.getAnalysis()).contains("1.00% 상승").contains("주요 원인");
     }
 
+    // 화면에는 3건만 보이므로 전날 기사가 많아도 변동 당일 기사가 먼저, 그다음 전날·다음 날 순으로 나와야 한다
+    @Test
+    void relatedNews_showsEventDayFirst_evenWhenPreviousDayHasManyArticles() {
+        LocalDate day = D1.plusDays(1);
+        List<RateHistory> history = List.of(rate(D1, 9, 1400.0), rate(day, 9, 1414.0));
+        List<NaverNewsItem> news = List.of(
+                newsOn(day.plusDays(1), "다음 날 기사"),
+                newsOn(day, "당일 기사 1"),
+                newsOn(day, "당일 기사 2"),
+                newsOn(day.minusDays(1), "전날 기사 1"),
+                newsOn(day.minusDays(1), "전날 기사 2"),
+                newsOn(day.minusDays(1), "전날 기사 3"));
+
+        RateChangeEvent event = service.analyzeRateChangeEvents(history, news).get(0);
+
+        assertThat(event.getRelatedNewsTitles())
+                .containsExactly("당일 기사 1", "당일 기사 2", "전날 기사 1");
+    }
+
     // 원인 보도의 방향이 실제 변동(하락)과 반대면 불일치로 판정한다
     @Test
     void rateDown_withHawkishNews_isNotMatched() {

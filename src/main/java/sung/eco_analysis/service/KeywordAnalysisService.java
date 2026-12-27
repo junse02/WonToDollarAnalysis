@@ -356,10 +356,14 @@ public class KeywordAnalysisService {
         return map;
     }
 
+    // 변동 당일 → 전날 → 다음 날 순. 화면에는 앞의 3건만 보이므로, 날짜순으로 모으면
+    // 전날 기사만으로 자리가 차서 정작 변동 당일 기사가 표시되지 않는다.
+    private static final int[] NEWS_DAY_OFFSETS = {0, -1, 1};
+
     private List<NaverNewsItem> getNewsAroundDate(
             Map<LocalDate, List<NaverNewsItem>> newsByDate, LocalDate date) {
         List<NaverNewsItem> result = new ArrayList<>();
-        for (int offset = -1; offset <= 1; offset++) {
+        for (int offset : NEWS_DAY_OFFSETS) {
             List<NaverNewsItem> dayNews = newsByDate.get(date.plusDays(offset));
             if (dayNews != null) result.addAll(dayNews);
         }
