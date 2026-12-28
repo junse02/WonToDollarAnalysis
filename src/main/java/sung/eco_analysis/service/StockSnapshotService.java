@@ -76,6 +76,7 @@ public class StockSnapshotService {
                     .put(s.getSnapshotDate(), s.getPrice());
         }
 
+        LocalDate today = LocalDate.now();
         int evaluatedNow = 0;
         for (StockSnapshot snap : pending) {
             TreeMap<LocalDate, Double> series = priceBySymbol.get(snap.getSymbol());
@@ -86,6 +87,8 @@ public class StockSnapshotService {
             Double movedPrice = null;
             for (Map.Entry<LocalDate, Double> e : series.entrySet()) {
                 if (!e.getKey().isAfter(snap.getSnapshotDate())) continue;
+                // 오늘 스냅샷은 매시간 덮어쓰는 장중 시세라 종가가 아니다. 날짜가 지나 확정된 뒤에 채점한다.
+                if (!e.getKey().isBefore(today)) break;
                 if (!isValidPrice(e.getValue())) continue;  // 0원 시세를 -100% 하락으로 채점하지 않음
                 double changePercent = (e.getValue() - snap.getPrice()) / snap.getPrice() * 100;
                 if (Math.abs(changePercent) >= FLAT_THRESHOLD_PERCENT) {

@@ -127,6 +127,39 @@ class StockSnapshotServiceTest {
         assertThat(d0.getMatched()).isTrue();
     }
 
+    // 오늘 스냅샷은 매시간 덮어쓰는 장중 시세라 종가가 아니다 -> 오늘 값만으로는 채점을 확정하지 않는다
+    @Test
+    void evaluate_onlyTodayMoved_staysPendingUntilClose() {
+        LocalDate today = LocalDate.now();
+        StockSnapshot d0 = snap("005930.KS", today.minusDays(1), true, 70000);
+        StockSnapshot intraday = snap("005930.KS", today, true, 71000);  // 장중 +1.4%
+        when(snapshotRepository.findByEvaluatedFalse()).thenReturn(List.of(d0, intraday));
+        when(snapshotRepository.findAll()).thenReturn(List.of(d0, intraday));
+
+        service.evaluatePending();
+
+        assertThat(d0.isEvaluated()).isFalse();
+        assertThat(d0.getMatched()).isNull();
+        verify(snapshotRepository, never()).save(any());
+    }
+
+    // 날짜가 지나 확정된 어제 종가는 바로 채점에 쓴다
+    @Test
+    void evaluate_yesterdayClose_isUsed() {
+        LocalDate today = LocalDate.now();
+        StockSnapshot d0 = snap("005930.KS", today.minusDays(2), true, 70000);
+        StockSnapshot d1 = snap("005930.KS", today.minusDays(1), true, 69000);  // 종가 -1.4%
+        StockSnapshot intraday = snap("005930.KS", today, true, 72000);
+        when(snapshotRepository.findByEvaluatedFalse()).thenReturn(List.of(d0));
+        when(snapshotRepository.findAll()).thenReturn(List.of(d0, d1, intraday));
+
+        service.evaluatePending();
+
+        assertThat(d0.isEvaluated()).isTrue();
+        assertThat(d0.getActualUp()).isFalse();
+        assertThat(d0.getMatched()).isFalse();
+    }
+
     // 캡처: 0원 시세는 채점 기준점이 될 수 없어 저장하지 않는다
     @Test
     void capture_skipsZeroPrice() {
