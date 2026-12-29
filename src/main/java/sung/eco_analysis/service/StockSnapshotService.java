@@ -55,13 +55,21 @@ public class StockSnapshotService {
                     .orElseGet(() -> new StockSnapshot(q.getSymbol(), q.getName(), today,
                             q.getSentimentScore(), predictedUp, q.getPrice()));
             snap.setName(q.getName());
-            snap.setSentimentScore(q.getSentimentScore());
-            snap.setPredictedUp(predictedUp);
+            // 기사가 0건이면(뉴스 조회 일시 실패 등) 점수 0은 '중립'이 아니라 '알 수 없음'이다.
+            // 오늘 앞서 남긴 예측을 중립으로 덮어쓰면 적중률 집계에서 빠지므로 종가만 갱신한다.
+            if (hasNews(q)) {
+                snap.setSentimentScore(q.getSentimentScore());
+                snap.setPredictedUp(predictedUp);
+            }
             snap.setPrice(q.getPrice());
             snapshotRepository.save(snap);
             saved++;
         }
         if (saved > 0) log.info("종목 스냅샷 캡처 {}: {}건", today, saved);
+    }
+
+    private static boolean hasNews(StockQuote q) {
+        return q.getHeadlines() != null && !q.getHeadlines().isEmpty();
     }
 
     /** 미평가 스냅샷 중, 이후 거래일 종가가 의미 있게 움직인 건을 채점한다. */

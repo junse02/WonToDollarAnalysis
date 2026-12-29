@@ -210,4 +210,53 @@ class StockSnapshotServiceTest {
         assertThat(trends.get("005930.KS").get(1).score()).isEqualTo(3);
         assertThat(trends.get("000660.KS").get(0).label()).isEqualTo("06/10");
     }
+
+    private StockQuote quoteWithNews(String symbol, double price, int sentimentScore) {
+        return new StockQuote("삼성전자", symbol, "반도체", price, 0.0, 0.0,
+                List.of(), List.of(), "라벨", sentimentScore,
+                List.of(new StockQuote.NewsHeadline("기사", "https://news.example/1", "중립")), 1);
+    }
+
+    // 뉴스 조회가 일시 실패(기사 0건)해 점수가 0이어도 오늘 이미 남긴 예측은 지우지 않고 종가만 갱신
+    @Test
+    void capture_noNews_keepsTodaysPredictionAndUpdatesPrice() {
+        StockSnapshot existing = snap("005930.KS", LocalDate.now(), false, 70000);  // 점수 -3, 하락 예측
+        when(snapshotRepository.findBySymbolAndSnapshotDate("005930.KS", LocalDate.now()))
+                .thenReturn(Optional.of(existing));
+
+        service.captureToday(List.of(quote("005930.KS", 69000, 0)));
+
+        verify(snapshotRepository).save(existing);
+        assertThat(existing.getSentimentScore()).isEqualTo(-3);
+        assertThat(existing.getPredictedUp()).isFalse();
+        assertThat(existing.getPrice()).isEqualTo(69000);
+    }
+
+    // 기사가 있는데 호재·악재가 맞서 0점이 된 것은 실제 분석 결과이므로 중립으로 갱신
+    @Test
+    void capture_neutralNews_overwritesTodaysPrediction() {
+        StockSnapshot existing = snap("005930.KS", LocalDate.now(), true, 70000);
+        when(snapshotRepository.findBySymbolAndSnapshotDate("005930.KS", LocalDate.now()))
+                .thenReturn(Optional.of(existing));
+
+        service.captureToday(List.of(quoteWithNews("005930.KS", 70500, 0)));
+
+        assertThat(existing.getSentimentScore()).isZero();
+        assertThat(existing.getPredictedUp()).isNull();
+        assertThat(existing.getPrice()).isEqualTo(70500);
+    }
+
+    // 오늘 첫 캡처라면 기사가 없어도 가격 시계열을 위해 중립 스냅샷을 남긴다
+    @Test
+    void capture_noNews_firstCaptureSavesNeutral() {
+        when(snapshotRepository.findBySymbolAndSnapshotDate("005930.KS", LocalDate.now()))
+                .thenReturn(Optional.empty());
+
+        service.captureToday(List.of(quote("005930.KS", 70000, 0)));
+
+        ArgumentCaptor<StockSnapshot> captor = ArgumentCaptor.forClass(StockSnapshot.class);
+        verify(snapshotRepository).save(captor.capture());
+        assertThat(captor.getValue().getPredictedUp()).isNull();
+        assertThat(captor.getValue().getPrice()).isEqualTo(70000);
+    }
 }
