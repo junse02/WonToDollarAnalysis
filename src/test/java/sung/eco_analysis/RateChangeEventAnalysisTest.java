@@ -140,6 +140,36 @@ class RateChangeEventAnalysisTest {
         assertThat(event.getAnalysis()).contains("1.00% 하락").contains("다른 요인");
     }
 
+    // 강세·약세 요인이 같은 비중이면 압력 지수처럼 중립이므로, 어느 쪽으로도 적중/불일치를 매기지 않는다
+    @Test
+    void balancedFactors_predictionIsNeutral() {
+        LocalDate day = D1.plusDays(1);
+        List<RateHistory> history = List.of(rate(D1, 9, 1400.0), rate(day, 9, 1414.0));  // +1%
+        List<NaverNewsItem> news = List.of(newsOn(day, "기준금리 인상 시사"), newsOn(day, "기준금리 인하 시사"));
+
+        RateChangeEvent event = service.analyzeRateChangeEvents(history, news).get(0);
+
+        assertThat(event.getMatched()).isNull();
+        assertThat(event.getAnalysis()).contains("다른 요인").doesNotContain("주요 원인");
+    }
+
+    // 최다 카테고리 하나가 아니라 가중 합산한 압력 지수의 방향으로 판정한다
+    @Test
+    void matched_followsWeightedPressure_notMostFrequentCategory() {
+        LocalDate day = D1.plusDays(1);
+        List<RateHistory> history = List.of(rate(D1, 9, 1400.0), rate(day, 9, 1386.0));  // -1%
+        // 강세: 침체 3건 x 1.5 = 4.5 / 약세: 금리 인하 2건 x 3.0 + 수출 호조 2건 x 2.0 = 10
+        List<NaverNewsItem> news = List.of(
+                newsOn(day, "경기침체 경고"), newsOn(day, "경기침체 신호"), newsOn(day, "경기침체 논란"),
+                newsOn(day, "기준금리 인하 시사"), newsOn(day, "기준금리 인하 전망"),
+                newsOn(day, "반도체 수출 호조"), newsOn(day, "자동차 수출 호조"));
+
+        RateChangeEvent event = service.analyzeRateChangeEvents(history, news).get(0);
+
+        assertThat(event.getTopKeyword()).isEqualTo("경기침체 우려");
+        assertThat(event.getMatched()).isTrue();
+    }
+
     // 관련 뉴스가 없으면 예측 불가(null)이고 방향에 맞는 안내 문구를 쓴다
     @Test
     void noNews_predictionUnavailable() {

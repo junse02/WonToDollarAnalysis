@@ -207,10 +207,11 @@ public class KeywordAnalysisService {
                     .map(NaverNewsItem::getCleanTitle)
                     .collect(Collectors.toList());
 
-            String analysis = generateEventAnalysis(changePercent, eventKeywords, relatedNews.isEmpty());
-
             // 키워드가 예측한 방향과 실제 변동 방향 일치 여부
             Boolean matched = predictMatch(eventKeywords, changeAmount > 0);
+
+            String analysis = generateEventAnalysis(
+                    changePercent, eventKeywords, relatedNews.isEmpty(), matched);
 
             events.add(new RateChangeEvent(
                     today.format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일")),
@@ -332,16 +333,11 @@ public class KeywordAnalysisService {
         return index <= -40 ? "강한 달러 약세 압력 (원화 강세 심화)" : "달러 약세 우위 (원화 강세)";
     }
 
-    // 뉴스에서 가장 우세한 '방향성 있는' 카테고리로 변동 방향 예측 후 실제와 비교
+    // 압력 지수(가중치·중립 구간 포함)로 변동 방향을 예측한 뒤 실제와 비교한다.
+    // 최다 카테고리 하나로 정하면 강세·약세 건수가 같을 때 목록 순서상 앞선 강세로 늘 치우친다.
     private Boolean predictMatch(Map<String, Integer> keywords, boolean actualUp) {
-        String dirCat = keywords.entrySet().stream()
-                .filter(e -> e.getValue() > 0)
-                .filter(e -> RATE_UP_FACTORS.contains(e.getKey()) || RATE_DOWN_FACTORS.contains(e.getKey()))
-                .findFirst()
-                .map(Map.Entry::getKey)
-                .orElse(null);
-        if (dirCat == null) return null;  // 예측 불가
-        boolean predictedUp = RATE_UP_FACTORS.contains(dirCat);
+        Boolean predictedUp = predictedDirection(computePressureIndex(keywords));
+        if (predictedUp == null) return null;  // 중립·요인 없음 → 예측 불가
         return predictedUp == actualUp;
     }
 
@@ -370,7 +366,8 @@ public class KeywordAnalysisService {
         return result;
     }
 
-    private String generateEventAnalysis(double changePercent, Map<String, Integer> keywords, boolean noNews) {
+    private String generateEventAnalysis(
+            double changePercent, Map<String, Integer> keywords, boolean noNews, Boolean matched) {
         if (noNews) {
             return changePercent > 0
                     ? "관련 뉴스를 찾지 못했습니다. 글로벌 달러 강세 흐름이 영향을 준 것으로 보입니다."
@@ -396,7 +393,8 @@ public class KeywordAnalysisService {
                 ? String.format("달러가 %.2f%% 상승(원화 약세)", changePercent)
                 : String.format("달러가 %.2f%% 하락(원화 강세)", Math.abs(changePercent));
 
-        if (directionMatch) {
+        // 함께 표시되는 방향 일치 배지와 모순되지 않도록, 전체 압력 방향도 맞을 때만 주요 원인으로 단정한다.
+        if (directionMatch && Boolean.TRUE.equals(matched)) {
             return String.format("%s했습니다. '%s' 관련 보도가 주요 원인으로 분석됩니다.", directionStr, topCategory);
         } else {
             return String.format("%s했습니다. '%s' 보도가 있었으나 다른 요인이 복합적으로 작용한 것으로 보입니다.",
