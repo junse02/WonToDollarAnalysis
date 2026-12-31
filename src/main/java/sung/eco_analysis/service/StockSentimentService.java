@@ -5,6 +5,7 @@ import sung.eco_analysis.dto.NaverNewsItem;
 
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 종목 뉴스의 호재/악재 감성을 키워드 기반으로 산출한다. (무료·무한도)
@@ -24,10 +25,23 @@ public class StockSentimentService {
             "하향", "매도", "리콜", "소송", "악재", "우려", "악화", "손실", "하한가", "감소", "철수"
     );
 
+    // 키워드를 부분문자열로 품고 있지만 뜻이 다른 단어. 매칭 전에 지워 오탐을 막는다.
+    //  - "키우려는"·"세우려던" 등 동사 어미 → 악재 "우려"
+    //  - 인명 "안철수" → 악재 "철수"
+    //  - "수주간"·"수주째"(몇 주) → 호재 "수주"
+    // 단어 첫머리에서만 지워 "관세우려"·"법안철수"처럼 붙여 쓴 실제 키워드는 그대로 집계한다.
+    private static final Pattern FALSE_POSITIVE_WORDS = Pattern.compile(
+            "(?<![가-힣])(?:[내앞]?세우려|[키배채메싸비지피태띄씌깨치]우려|안철수|수주간|수주째)");
+
+    private static String matchableText(NaverNewsItem item) {
+        String text = item.getCleanTitle() + " " + item.getCleanDescription();
+        return FALSE_POSITIVE_WORDS.matcher(text).replaceAll(" ");
+    }
+
     public Result analyze(List<NaverNewsItem> news) {
         int pos = 0, neg = 0;
         for (NaverNewsItem item : news) {
-            String text = item.getCleanTitle() + " " + item.getCleanDescription();
+            String text = matchableText(item);
             boolean hasPos = POSITIVE.stream().anyMatch(text::contains);
             boolean hasNeg = NEGATIVE.stream().anyMatch(text::contains);
             if (hasPos) pos++;
@@ -46,7 +60,7 @@ public class StockSentimentService {
      * 호재·악재 단어가 함께 나오거나 둘 다 없으면 중립으로 본다.
      */
     public ItemSentiment classifyItem(NaverNewsItem item) {
-        String text = item.getCleanTitle() + " " + item.getCleanDescription();
+        String text = matchableText(item);
         boolean hasPos = POSITIVE.stream().anyMatch(text::contains);
         boolean hasNeg = NEGATIVE.stream().anyMatch(text::contains);
         if (hasPos && !hasNeg) return ItemSentiment.POSITIVE;
