@@ -19,6 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /** 화면 컨트롤러에서 처리되지 않은 예외가 친절한 에러 페이지로 렌더링되는지 검증한다. */
@@ -44,6 +45,7 @@ class GlobalExceptionHandlerTest {
         when(exchangeRateService.fetchCurrentUsdKrw()).thenThrow(new IllegalStateException("boom"));
 
         mockMvc.perform(get("/"))
+                .andExpect(status().isInternalServerError())
                 .andExpect(view().name("error"))
                 .andExpect(model().attribute("message", FRIENDLY_MESSAGE));
     }
@@ -54,6 +56,7 @@ class GlobalExceptionHandlerTest {
         when(stockService.getTopStocks()).thenThrow(new IllegalStateException("boom"));
 
         mockMvc.perform(get("/stocks"))
+                .andExpect(status().isInternalServerError())
                 .andExpect(view().name("error"))
                 .andExpect(model().attribute("message", FRIENDLY_MESSAGE));
     }
@@ -64,6 +67,7 @@ class GlobalExceptionHandlerTest {
         when(stockService.getTopUsStocks()).thenThrow(new IllegalStateException("boom"));
 
         mockMvc.perform(get("/stocks/us"))
+                .andExpect(status().isInternalServerError())
                 .andExpect(view().name("error"))
                 .andExpect(model().attribute("message", FRIENDLY_MESSAGE));
     }
